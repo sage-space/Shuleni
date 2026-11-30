@@ -26,6 +26,8 @@ export function Transport() {
   const optimised = useMemo(() => evaluate(t, solved.routes), [t, solved]);
   const [view, setView] = useState<'current' | 'optimised'>('optimised');
   const [adding, setAdding] = useState(false);
+  const [pending, setPending] = useState<{ lat: number; lng: number } | null>(null);
+  const [confirmAdopt, setConfirmAdopt] = useState(false);
   const shown = view === 'current' ? current : optimised;
   const shownRoutes = view === 'current' ? t.currentRoutes : solved.routes;
   const alreadyOptimal = Math.abs(current.costPerDay - optimised.costPerDay) < 1 && !current.unassigned.length;
@@ -42,15 +44,27 @@ export function Transport() {
           </p>
         </div>
         <div className="row">
-          {!alreadyOptimal && (
-            <button
-              className="btn primary"
-              onClick={() => {
-                if (confirm('Make the optimised plan the current routes? Drivers and parents would get the new pickup order.')) actions.adoptRoutes(solved.routes);
-              }}
-            >
+          {!alreadyOptimal && !confirmAdopt && (
+            <button className="btn primary" onClick={() => setConfirmAdopt(true)}>
               Adopt optimised routes
             </button>
+          )}
+          {!alreadyOptimal && confirmAdopt && (
+            <>
+              <span className="small">Drivers and parents get the new pickup order.</span>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  actions.adoptRoutes(solved.routes);
+                  setConfirmAdopt(false);
+                }}
+              >
+                Yes, adopt
+              </button>
+              <button className="btn" onClick={() => setConfirmAdopt(false)}>
+                Cancel
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -93,7 +107,18 @@ export function Transport() {
             </div>
           )}
           <div className="grid grid-2" style={{ alignItems: 'start' }}>
-            <RouteMap t={t} routes={shownRoutes} adding={adding} onAdded={() => setAdding(false)} />
+            <div>
+              <RouteMap
+                t={t}
+                routes={shownRoutes}
+                adding={adding}
+                onPick={(p) => {
+                  setPending(p);
+                  setAdding(false);
+                }}
+              />
+              {pending && <AddStopForm at={pending} onDone={() => setPending(null)} />}
+            </div>
             <RouteList t={t} plan={shown} />
           </div>
         </div>
@@ -209,12 +234,46 @@ function RouteList({ t, plan }: { t: TransportData; plan: PlanEval }) {
   );
 }
 
-function RouteMap({ t, routes, adding, onAdded }: { t: TransportData; routes: Route[]; adding: boolean; onAdded: () => void }) {
+function AddStopForm({ at, onDone }: { at: { lat: number; lng: number }; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [riders, setRiders] = useState(4);
+  return (
+    <form
+      className="row"
+      style={{ marginTop: 10, alignItems: 'flex-end' }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim() || riders < 1) return;
+        actions.addStop({ name: name.trim(), lat: at.lat, lng: at.lng, riders: Math.round(riders) });
+        onDone();
+      }}
+    >
+      <div className="field" style={{ margin: 0, flex: '1 1 160px' }}>
+        <label htmlFor="new-stop-name">New pickup point</label>
+        <input id="new-stop-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Estate or landmark" />
+      </div>
+      <div className="field" style={{ margin: 0, width: 90 }}>
+        <label htmlFor="new-stop-riders">Riders</label>
+        <input id="new-stop-riders" type="number" min={1} max={60} value={riders} onChange={(e) => setRiders(Number(e.target.value) || 0)} />
+      </div>
+      <button className="btn primary" type="submit" disabled={!name.trim() || riders < 1}>
+        Add
+      </button>
+      <button className="btn" type="button" onClick={onDone}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
+function RouteMap({ t, routes, adding, onPick }: { t: TransportData; routes: Route[]; adding: boolean; onPick: (p: { lat: number; lng: number }) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
   const addingRef = useRef(adding);
   addingRef.current = adding;
+  const pickRef = useRef(onPick);
+  pickRef.current = onPick;
 
   useEffect(() => {
     if (!el.current || map.current) return;
@@ -226,12 +285,7 @@ function RouteMap({ t, routes, adding, onAdded }: { t: TransportData; routes: Ro
     layer.current = L.layerGroup().addTo(m);
     m.on('click', (e: L.LeafletMouseEvent) => {
       if (!addingRef.current) return;
-      const name = prompt('Name of the new pickup point (e.g. estate or landmark)?');
-      if (!name) return;
-      const riders = Number(prompt('How many learners board here?', '4'));
-      if (!riders || riders < 1) return;
-      actions.addStop({ name, lat: e.latlng.lat, lng: e.latlng.lng, riders: Math.round(riders) });
-      onAdded();
+      pickRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
     });
     map.current = m;
     return () => {

@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { actions } from '../data/store';
 
 export function About() {
+  const [confirming, setConfirming] = useState(false);
+  const [done, setDone] = useState(false);
   return (
     <div className="phone" style={{ maxWidth: 720 }}>
       <h1 style={{ marginBottom: 12 }}>About this prototype</h1>
@@ -32,15 +35,23 @@ export function About() {
           <b>Vendor-neutral:</b> results from any assessment tool can feed the same model, as long as they are tagged to a sub-strand and
           converted to a rubric level.
         </p>
-        <div>
-          <button
-            className="btn"
-            onClick={() => {
-              if (confirm('Discard your entries and reload fresh sample data?')) actions.reset();
-            }}
-          >
-            Reset sample data
-          </button>
+        <div className="row">
+          {!confirming ? (
+            <button className="btn" onClick={() => { setConfirming(true); setDone(false); }}>
+              Reset sample data
+            </button>
+          ) : (
+            <>
+              <span className="small">This discards your entries.</span>
+              <button className="btn primary" onClick={() => { actions.reset(); setConfirming(false); setDone(true); }}>
+                Yes, reset
+              </button>
+              <button className="btn" onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
+            </>
+          )}
+          {done && <span className="small" style={{ color: 'var(--good-ink)' }}>✓ Fresh sample data loaded.</span>}
         </div>
       </div>
     </div>
