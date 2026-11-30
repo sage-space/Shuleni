@@ -1,31 +1,49 @@
-// Teacher flow, built for a basic Android phone: log a lesson → run a
-// 3–5 item post-lesson check (or tap rubric levels) → see who needs support.
-
 import { useMemo, useState } from 'react';
 import { AREA_NAMES, CURRICULUM, curriculumKey, LEVELS, strandName, subStrand } from '../data/cbc';
 import { actions, useDb } from '../data/store';
 import { isoDate, scoreToLevel } from '../data/seed';
 import type { CheckMode, LearningAreaKey, RubricLevel } from '../data/types';
-import { fmtDate, go, LevelBadge, WarnPill } from '../components/ui';
+import { Dist, fmtDate, go, LevelBadge, Petals, Ring, WarnPill } from '../components/ui';
 import { checkFor, classLabel, currentWeek, gradeOf, learnerFlags, learnerName, nextSubStrand, pct, share, subName } from '../lib/metrics';
 import { ACTION_NAMES } from './Dashboard';
+
+const initials = (n: string) => n.split(' ').map((x) => x[0]).join('');
+const first = (n: string) => n.split(' ')[0];
+
+const IDEAS: Record<LearningAreaKey, string> = {
+  math: 'Ten minutes in a small group with real objects (bottle tops, fraction strips, a ruler) usually unlocks it.',
+  eng: 'Read the passage aloud together, then three questions in pairs. Confidence first, then accuracy.',
+};
 
 export function TeacherPicker() {
   const db = useDb();
   return (
     <div className="phone">
-      <h1 style={{ marginBottom: 4 }}>Teacher app</h1>
-      <p className="muted" style={{ marginTop: 0 }}>
-        Demo sign-in: choose a teacher. In the pilot, each teacher sees only their own classes.
-      </p>
-      <div className="stack">
+      <div className="t-hero">
+        <Petals className="petals" />
+        <div className="eyebrow">Teacher app</div>
+        <h1>Who's teaching today?</h1>
+        <p>Demo sign-in. In the pilot, each teacher signs in on their own phone and sees only their classes.</p>
+      </div>
+      <div className="stack" style={{ gap: 10 }}>
         {db.teachers.map((t) => {
           const as = db.assignments.filter((a) => a.teacherId === t.id);
           return (
             <a key={t.id} className="tile-link" href={`#/teacher/${t.id}`}>
-              <div className="card">
-                <b>{t.name}</b>
-                <div className="muted small">{as.map((a) => `${classLabel(db, a.classId)} ${AREA_NAMES[a.area]}`).join(' · ')}</div>
+              <div className="card row" style={{ padding: 14 }}>
+                <span
+                  aria-hidden
+                  style={{ width: 42, height: 42, borderRadius: 12, background: 'var(--brand-soft)', color: 'var(--brand-text)', display: 'grid', placeItems: 'center', fontWeight: 750 }}
+                >
+                  {initials(t.name)}
+                </span>
+                <span className="grow">
+                  <b>{t.name}</b>
+                  <div className="muted small">{as.map((a) => `${classLabel(db, a.classId)} · ${AREA_NAMES[a.area]}`).join(' · ')}</div>
+                </span>
+                <span className="muted" aria-hidden>
+                  →
+                </span>
               </div>
             </a>
           );
@@ -42,112 +60,159 @@ export function TeacherHome({ teacherId }: { teacherId: string }) {
   const as = db.assignments.filter((a) => a.teacherId === teacherId);
   const flags = learnerFlags(db);
   const wk = currentWeek(db);
+  const hour = new Date().getHours();
 
   return (
     <div className="phone">
       <a href="#/teacher" className="small">
         ← Switch teacher
       </a>
-      <h1 style={{ margin: '4px 0 2px' }}>Habari, {t.name.split(' ')[0]}</h1>
-      <p className="muted" style={{ marginTop: 0 }}>
-        Week {wk} of {db.term.weeks}
-      </p>
+      <div className="t-hero" style={{ marginTop: 8 }}>
+        <Petals className="petals" />
+        <div className="eyebrow">
+          {hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'} · Week {wk} of {db.term.weeks}
+        </div>
+        <h1>Habari, {first(t.name)}</h1>
+        <p>You teach. Shuleni keeps track. Here's your class at a glance and what to do next.</p>
+      </div>
+
       <div className="stack">
         {as.map((a) => {
           const next = nextSubStrand(db, a.classId, a.area);
-          const lessons = db.lessons.filter((l) => l.classId === a.classId && l.area === a.area).slice(-4).reverse();
-          const mine = flags.filter((f) => f.classId === a.classId && f.area === a.area);
+          const lessons = db.lessons.filter((l) => l.classId === a.classId && l.area === a.area);
+          const checked = lessons.filter((l) => checkFor(db, l.id));
+          const last = checked[checked.length - 1];
+          const prev = checked[checked.length - 2];
+          const lastLv = last ? checkFor(db, last.id)!.levels : {};
+          const prevLv = prev ? checkFor(db, prev.id)!.levels : {};
+          const lastShare = share(Object.values(lastLv));
+          const prevShare = share(Object.values(prevLv));
+          const movedUp = Object.keys(lastLv).filter((id) => prevLv[id] !== undefined && lastLv[id] > prevLv[id]);
+          const mine = flags.filter((f) => f.classId === a.classId && f.area === a.area && !f.inIntervention);
           const due = db.interventions.filter((iv) => iv.classId === a.classId && iv.area === a.area && !iv.followUp);
+          const unchecked = lessons.filter((l) => !checkFor(db, l.id)).slice(-2).reverse();
+
           return (
-            <div className="card" key={a.classId + a.area}>
-              <h2>
-                {classLabel(db, a.classId)} · {AREA_NAMES[a.area]}
-              </h2>
+            <div key={a.classId + a.area} className="stack">
               {next && (
-                <p className="small" style={{ margin: '6px 0 12px' }}>
-                  Next in the scheme: <b>{next.name}</b> (planned week {next.plannedWeek})
-                  {next.plannedWeek < wk && (
-                    <>
-                      {' '}
-                      <WarnPill>behind plan</WarnPill>
-                    </>
-                  )}
-                </p>
-              )}
-              <a className="btn primary big" href={`#/teacher/${teacherId}/log/${a.classId}/${a.area}`}>
-                Log a lesson and check
-              </a>
-
-              {due.length > 0 && (
-                <>
-                  <div className="group-title" style={{ marginTop: 16 }}>
-                    Follow-up checks due
+                <div className="card today">
+                  <div className="kicker">
+                    Next lesson · {classLabel(db, a.classId)} {AREA_NAMES[a.area]}
                   </div>
-                  <ul className="list">
-                    {due.map((iv) => (
-                      <li key={iv.id}>
-                        <span className="grow">
-                          {subName(iv.subStrandId)}
-                          <div className="muted small">
-                            {ACTION_NAMES[iv.action]} · {iv.learnerIds.length} learners
-                          </div>
-                        </span>
-                        <a className="btn" href={`#/teacher/${teacherId}/followup/${iv.id}`}>
-                          Record
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </>
+                  <h2>{next.name}</h2>
+                  <p className="muted small" style={{ marginBottom: 14 }}>
+                    {next.code} · {strandName(a.area, next.strandCode)} · planned for week {next.plannedWeek}
+                    {next.plannedWeek < wk && (
+                      <>
+                        {' '}
+                        <WarnPill>catching up</WarnPill>
+                      </>
+                    )}
+                  </p>
+                  <p style={{ marginBottom: 14 }}>Teach it your way. Straight after, a 2-minute check shows you exactly who got it.</p>
+                  <a className="btn primary big" href={`#/teacher/${teacherId}/log/${a.classId}/${a.area}`}>
+                    I've taught it: start the check
+                  </a>
+                </div>
               )}
 
-              <div className="group-title" style={{ marginTop: 16 }}>
-                Recent lessons
-              </div>
-              <ul className="list">
-                {lessons.map((l) => {
-                  const c = checkFor(db, l.id);
-                  return (
-                    <li key={l.id}>
-                      <span className="grow">
-                        {subName(l.subStrandId)}
-                        <div className="muted small">{fmtDate(l.date)}</div>
+              {last && (
+                <div className="card">
+                  <div className="ringrow">
+                    <Ring value={lastShare} size={112} stroke={12} track="var(--surface-2)" color="var(--brand)" ink="var(--ink)" label={pct(lastShare)} sub="got it" />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="muted small">After your last lesson</div>
+                      <h3 style={{ fontSize: 18 }}>{subName(last.subStrandId)}</h3>
+                      <div className="muted small" style={{ marginBottom: 8 }}>
+                        {fmtDate(last.date)}
+                        {!Number.isNaN(prevShare) && (
+                          <>
+                            {' '}
+                            · {lastShare >= prevShare ? '▲ up' : '▼ down'} from {pct(prevShare)} last lesson
+                          </>
+                        )}
+                      </div>
+                      <Dist levels={Object.values(lastLv)} />
+                      <div className="legend" style={{ marginTop: 6 }}>
+                        {LEVELS.map((L) => (
+                          <span key={L.level}>
+                            <span className={`sw lv-${L.level}`} />
+                            {L.code} {Object.values(lastLv).filter((x) => x === L.level).length}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  {movedUp.length > 0 && (
+                    <div className="win" style={{ marginTop: 14 }}>
+                      <span aria-hidden>★</span>
+                      <span>
+                        <b>
+                          {movedUp.length} learner{movedUp.length > 1 ? 's' : ''} moved up a level
+                        </b>{' '}
+                        since the lesson before, including {movedUp.slice(0, 3).map((id) => first(learnerName(db, id))).join(', ')}. That's your teaching
+                        working.
                       </span>
-                      {c ? (
-                        <span className="num small" style={{ fontWeight: 600 }}>
-                          {pct(share(Object.values(c.levels)))} at ME+
-                        </span>
-                      ) : (
-                        <a className="btn" href={`#/teacher/${teacherId}/check/${l.id}`}>
-                          Run check
-                        </a>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {mine.length > 0 && (
-                <>
-                  <div className="group-title" style={{ marginTop: 16 }}>
-                    Learners who need support ({mine.length})
-                  </div>
+                <div className="card">
+                  <h2>Not yet: {mine.length} learners</h2>
+                  <p className="muted small" style={{ margin: '4px 0 6px' }}>
+                    They've found the last few lessons hard. {IDEAS[a.area]}
+                  </p>
                   <ul className="list">
-                    {mine.slice(0, 8).map((f) => (
+                    {mine.slice(0, 6).map((f) => (
                       <li key={f.learner.id}>
-                        <span className="grow small">
+                        <span className="grow">
                           {f.learner.name}
-                          <div className="muted">{subName(f.focusSubId)}</div>
+                          <div className="muted small">Hardest: {subName(f.focusSubId)}</div>
                         </span>
                         <span className="dots">
                           {f.recent.map((r, i) => (
-                            <LevelBadge key={i} level={r.level} w={26} h={22} />
+                            <LevelBadge key={i} level={r.level} w={28} h={22} />
                           ))}
                         </span>
                       </li>
                     ))}
                   </ul>
-                </>
+                  {mine.length > 6 && <p className="muted small">and {mine.length - 6} more</p>}
+                </div>
+              )}
+
+              {(due.length > 0 || unchecked.length > 0) && (
+                <div className="card">
+                  <h2>Waiting for you</h2>
+                  <ul className="list" style={{ marginTop: 6 }}>
+                    {due.map((iv) => (
+                      <li key={iv.id}>
+                        <span className="grow">
+                          Did the extra help work? <b>{subName(iv.subStrandId)}</b>
+                          <div className="muted small">
+                            {ACTION_NAMES[iv.action]} · {iv.learnerIds.length} learners · 1-minute re-check
+                          </div>
+                        </span>
+                        <a className="btn" href={`#/teacher/${teacherId}/followup/${iv.id}`}>
+                          Re-check
+                        </a>
+                      </li>
+                    ))}
+                    {unchecked.map((l) => (
+                      <li key={l.id}>
+                        <span className="grow">
+                          {subName(l.subStrandId)}
+                          <div className="muted small">{fmtDate(l.date)} · lesson without a check</div>
+                        </span>
+                        <a className="btn" href={`#/teacher/${teacherId}/check/${l.id}`}>
+                          Run check
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
           );
@@ -331,7 +396,7 @@ export function RunCheck({ teacherId, lessonId }: { teacherId: string; lessonId:
     const below = Object.entries(done).filter(([, v]) => v <= 2).sort((a, b) => a[1] - b[1]);
     return (
       <div className="phone">
-        <h1 style={{ margin: '4px 0 12px' }}>Check saved</h1>
+        <h1 style={{ margin: "4px 0 12px" }}>Done. Here is who got it.</h1>
         <div className="card">
           <div className="kpi" style={{ boxShadow: 'none', border: 0, padding: 0 }}>
             <div className="label">{sub.name}: learners at ME or above</div>

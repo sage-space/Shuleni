@@ -22,6 +22,7 @@ export interface RouteEval {
   riders: number;
   km: number; // one loop: school → stops → school
   maxRideMin: number; // first learner picked up, morning run
+  rides: number[]; // minutes on the bus for learners boarding at each stop
   litresPerDay: number;
   fuelPerDay: number;
   costPerDay: number; // fuel + vehicle day cost
@@ -98,6 +99,7 @@ export function evaluate(t: TransportData, routes: Route[]): PlanEval {
       riders,
       km: l.km,
       maxRideMin: l.rideMin,
+      rides: l.rides,
       litresPerDay,
       fuelPerDay,
       costPerDay: fuelPerDay + t.settings.vehicleDayCost,

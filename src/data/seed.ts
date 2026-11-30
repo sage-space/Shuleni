@@ -17,7 +17,7 @@ import type {
 } from './types';
 import { seedTransport } from './transport';
 
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 export const CURRENT_WEEK_AT_SEED = 8;
 export const TERM_WEEKS = 10;
 

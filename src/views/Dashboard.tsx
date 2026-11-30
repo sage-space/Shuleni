@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { AREA_NAMES, levelCode, strandName } from '../data/cbc';
 import { actions, useDb } from '../data/store';
 import type { ActionType, Db, LearningAreaKey, RubricLevel } from '../data/types';
-import { fmtDate, GoodPill, LevelBadge, LevelLegend, SeqLegend, seqStyle, useTip, WarnPill } from '../components/ui';
+import { fmtDate, GoodPill, LevelBadge, LevelLegend, Petals, Ring, SeqLegend, seqStyle, Spark, useTip, WarnPill } from '../components/ui';
 import { TrendChart } from '../components/TrendChart';
 import {
   checkFor,
@@ -14,11 +14,14 @@ import {
   pct,
   share,
   subName,
+  TARGET_SHARE,
   teacherName,
   teachingSummaries,
   weeklyTrend,
   type LearnerFlag,
+  type TeachingSummary,
 } from '../lib/metrics';
+import { evaluate, solve } from '../lib/routing';
 
 export const ACTION_NAMES: Record<ActionType, string> = {
   reteach: 'Small-group re-teach',
@@ -27,13 +30,111 @@ export const ACTION_NAMES: Record<ActionType, string> = {
   parent: 'Parent follow-up',
 };
 
+const first = (name: string) => name.split(' ')[0];
+const kesK = (n: number) => `KES ${Math.round(n / 1000).toLocaleString('en-KE')}k`;
+
+interface Decision {
+  kind: 'need' | 'win' | 'money';
+  tag: string;
+  title: string;
+  fig?: string;
+  figNote?: string;
+  body: string;
+  href: string;
+  cta: string;
+}
+
+/** Turn the numbers into the few things an owner should do this week. */
+function decisions(db: Db, sums: TeachingSummary[], schoolShare: number, wk: number): Decision[] {
+  const out: Decision[] = [];
+  const label = (s: TeachingSummary) => `Grade ${s.grade} ${AREA_NAMES[s.assignment.area]}`;
+  const best = (area: LearningAreaKey) =>
+    [...sums].filter((s) => s.assignment.area === area && !s.reasons.length).sort((a, b) => b.recentShare - a.recentShare)[0];
+
+  for (const s of [...sums].sort((a, b) => a.recentShare - b.recentShare)) {
+    const t = teacherName(db, s.assignment.teacherId);
+    const href = `#/class/${s.assignment.classId}/${s.assignment.area}`;
+    if (s.recentShare < 0.55) {
+      const mentor = best(s.assignment.area);
+      out.push({
+        kind: 'need',
+        tag: 'Learning at risk',
+        title: `Back ${first(t)} in ${label(s)}`,
+        fig: pct(s.recentShare),
+        figNote: `keeping up · school ${pct(schoolShare)}`,
+        body: mentor
+          ? `Lessons are being taught on time, but too few learners are getting them. Pair ${first(t)} with ${teacherName(db, mentor.assignment.teacherId)} (Grade ${mentor.grade}, ${pct(mentor.recentShare)}) for one lesson observation this week.`
+          : `Lessons are on time, but too few learners are getting them. A lesson observation and a short coaching chat this week.`,
+        href,
+        cta: 'See who is struggling →',
+      });
+    } else if (s.coverageDue && s.coverageDone / s.coverageDue < 0.8) {
+      const left = db.term.weeks - wk + 1;
+      out.push({
+        kind: 'need',
+        tag: 'Exam readiness',
+        title: `${label(s)} is ${s.coverageDue - s.coverageDone} topics behind`,
+        fig: `${left} wks`,
+        figNote: 'left before end-of-term exams',
+        body: `Learners are doing well on what has been taught (${pct(s.recentShare)} keeping up), so this is about pace, not quality. Agree a catch-up plan with ${first(t)} before parents see it in the report card.`,
+        href,
+        cta: 'See the scheme of work →',
+      });
+    } else if (s.checkRate < 0.7) {
+      out.push({
+        kind: 'need',
+        tag: 'Blind spot',
+        title: `You can't see ${label(s)} clearly yet`,
+        fig: pct(s.checkRate),
+        figNote: 'of lessons followed by a check',
+        body: `Results look fine where we can see them. A 2-minute check after every lesson from ${first(t)} closes the gap so nothing surprises you at exams.`,
+        href,
+        cta: 'Open the class →',
+      });
+    }
+  }
+
+  const t = db.transport;
+  const cur = evaluate(t, t.currentRoutes);
+  const opt = evaluate(t, solve(t).routes);
+  const saving = (cur.costPerDay - opt.costPerDay) * t.settings.schoolDaysPerTerm;
+  if (saving > 1000) {
+    out.push({
+      kind: 'money',
+      tag: 'Money on the table',
+      title: 'Approve leaner bus routes',
+      fig: kesK(saving),
+      figNote: 'saved this term',
+      body: `Same children, same school bell: ${Math.round(cur.kmPerDay - opt.kmPerDay)} km less driving a day, ${cur.vehiclesUsed - opt.vehiclesUsed} vehicle freed, and the longest ride falls from ${Math.round(cur.maxRideMin)} to ${Math.round(opt.maxRideMin)} minutes.`,
+      href: '#/transport',
+      cta: 'Review the new routes →',
+    });
+  }
+
+  const star = [...sums].filter((s) => !s.reasons.length).sort((a, b) => b.recentShare - a.recentShare)[0];
+  if (star) {
+    out.push({
+      kind: 'win',
+      tag: 'Recognise',
+      title: `Thank ${teacherName(db, star.assignment.teacherId)}`,
+      fig: pct(star.recentShare),
+      figNote: `keeping up in ${label(star)}`,
+      body: `Your strongest class this term, with a check after ${pct(star.checkRate)} of lessons. A word at the staff meeting costs nothing and keeps great teachers.`,
+      href: `#/class/${star.assignment.classId}/${star.assignment.area}`,
+      cta: 'See the class →',
+    });
+  }
+  const rank = { 'Learning at risk': 0, 'Exam readiness': 1, 'Blind spot': 2 } as Record<string, number>;
+  const needs = out.filter((d) => d.kind === 'need').sort((a, b) => (rank[a.tag] ?? 9) - (rank[b.tag] ?? 9));
+  return [...needs, ...out.filter((d) => d.kind !== 'need')];
+}
+
 export function Dashboard() {
   const db = useDb();
   const wk = currentWeek(db);
   const summaries = useMemo(() => teachingSummaries(db), [db]);
   const flags = useMemo(() => learnerFlags(db), [db]);
 
-  // KPI: the two most recent weeks with any lessons, vs the two before.
   const span = (from: number, to: number) => {
     const ls = db.lessons.filter((l) => l.week >= from && l.week <= to);
     const lv = ls.flatMap((l) => Object.values(checkFor(db, l.id)?.levels ?? {}));
@@ -45,77 +146,177 @@ export function Dashboard() {
   const delta = Math.round((recent.share - prior.share) * 100);
   const due = summaries.reduce((s, x) => s + x.coverageDue, 0);
   const done = summaries.reduce((s, x) => s + x.coverageDone, 0);
-  const needSupport = summaries.filter((s) => s.reasons.length).length;
+  const onTrack = summaries.filter((s) => !s.reasons.length).length;
   const openFlags = flags.filter((f) => !f.inIntervention);
+  const ds = useMemo(() => decisions(db, summaries, recent.share, wk), [db, summaries, recent.share, wk]);
+  const needs = ds.filter((d) => d.kind === 'need').length;
+  const learners = db.learners.length;
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>{db.schools[0].name}: teaching and learning</h1>
-          <p className="muted">
-            {db.term.label} · Week {wk} of {db.term.weeks} · Grades 4–6 · Mathematics and English
+      <section className="hero">
+        <Petals className="petals" />
+        <div style={{ position: 'relative', zIndex: 1 }}>
+          <div className="eyebrow">
+            {greet} · Week {wk} of {db.term.weeks}, {db.term.label.replace(' (sample)', '')}
+          </div>
+          <h1>
+            {onTrack} of {summaries.length} classes are on track.{' '}
+            {needs ? (
+              <em>
+                {needs} need{needs === 1 ? 's' : ''} you this week.
+              </em>
+            ) : (
+              <em>Nothing needs you this week.</em>
+            )}
+          </h1>
+          <p className="lead">
+            Here is your school in one view: what was taught, how many children understood it, and where to step in, from checks
+            teachers ran minutes after each lesson.
           </p>
-        </div>
-      </div>
-
-      <div className="kpis">
-        <div className="kpi">
-          <div className="label">Learners at ME or above</div>
-          <div className="value">{pct(recent.share)}</div>
-          <div className="sub">
-            Post-lesson checks, weeks {lastFull - 1}–{wk} ·{' '}
-            {Number.isNaN(delta) ? '' : `${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} pts vs previous 2 weeks`}
-          </div>
-        </div>
-        <div className="kpi">
-          <div className="label">Lessons followed by a check</div>
-          <div className="value">{pct(recent.lessons ? recent.checked / recent.lessons : NaN)}</div>
-          <div className="sub">
-            {recent.checked} of {recent.lessons} lessons logged in weeks {lastFull - 1}–{wk}
-          </div>
-        </div>
-        <div className="kpi">
-          <div className="label">Scheme of work covered to date</div>
-          <div className="value">{pct(due ? done / due : NaN)}</div>
-          <div className="sub">
-            {done} of {due} sub-strands due before week {wk}
-          </div>
-        </div>
-        <div className="kpi">
-          <div className="label">Learners to intervene with</div>
-          <div className="value">{openFlags.length}</div>
-          <div className="sub">
-            {flags.length - openFlags.length} more already in an intervention · {needSupport} classes where support is suggested
-          </div>
-        </div>
-      </div>
-
-      <div className="stack">
-        <TeachingHeatmap db={db} wk={wk} summaries={summaries} />
-        <div className="grid grid-2">
-          <div className="card">
-            <div className="card-head">
-              <div>
-                <h2>Trend: learners at ME or above</h2>
-                <p className="muted small">All post-lesson checks, school-wide, by week</p>
+          <div className="hero-stats">
+            <div className="hstat">
+              <div className="v">{pct(due ? done / due : NaN)}</div>
+              <div className="l">of planned topics taught on time</div>
+            </div>
+            <div className="hstat">
+              <div className="v">{openFlags.length}</div>
+              <div className="l">
+                children to catch now · {flags.length - openFlags.length} already getting help
               </div>
             </div>
-            <TrendChart
-              weeks={db.term.weeks}
-              currentWeek={wk}
-              series={[
-                { name: AREA_NAMES.math, color: 'var(--series-1)', values: weeklyTrend(db, 'math') },
-                { name: AREA_NAMES.eng, color: 'var(--series-2)', values: weeklyTrend(db, 'eng') },
-              ]}
-            />
+            <div className="hstat">
+              <div className="v">{pct(recent.lessons ? recent.checked / recent.lessons : NaN)}</div>
+              <div className="l">of lessons checked: how clearly you can see</div>
+            </div>
           </div>
-          <InterventionSummary db={db} />
         </div>
-        <CoverageGrid db={db} wk={wk} />
-        <FlagList db={db} flags={flags} />
+        <div className="pulse">
+          <Ring value={recent.share} size={190} stroke={16} label={pct(recent.share)} sub="keeping up" />
+          <div className="cap">
+            <b style={{ color: '#fff' }}>
+              {Number.isNaN(delta) ? '' : `${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} pt${Math.abs(delta) === 1 ? '' : 's'}`}
+            </b>{' '}
+            vs the 2 weeks before. Learners meeting or exceeding expectations across {learners} children, Grades 4–6.
+          </div>
+        </div>
+      </section>
+
+      <div className="section">
+        <div className="section-head">
+          <div>
+            <h2>This week's decisions</h2>
+            <p>The few things only you can move. Everything else is in hand.</p>
+          </div>
+        </div>
+        <div className="decisions">
+          {ds.map((d) => (
+            <div key={d.title} className={`card decision ${d.kind === 'need' ? 'third' : 'half'}`}>
+              <span className={`tag ${d.kind}`}>
+                <span aria-hidden>{d.kind === 'need' ? '▲' : d.kind === 'win' ? '★' : 'KES'}</span>
+                {d.tag}
+              </span>
+              <h3>{d.title}</h3>
+              {d.fig && (
+                <div className="fig">
+                  {d.fig}
+                  <small>{d.figNote}</small>
+                </div>
+              )}
+              <p>{d.body}</p>
+              <a className="go" href={d.href}>
+                {d.cta}
+              </a>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="section-head">
+          <div>
+            <h2>Your classes</h2>
+            <p>Share of learners keeping up after each week's lessons. Dashed line: your {pct(TARGET_SHARE)} standard.</p>
+          </div>
+        </div>
+        <div className="grid grid-3">
+          {summaries.map((s) => (
+            <ClassCard key={s.assignment.classId + s.assignment.area} db={db} s={s} />
+          ))}
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="section-head">
+          <div>
+            <h2>The evidence</h2>
+            <p>Week by week, topic by topic. Hover or tap any cell for the detail.</p>
+          </div>
+        </div>
+        <div className="stack">
+          <TeachingHeatmap db={db} wk={wk} summaries={summaries} />
+          <div className="grid grid-2">
+            <div className="card">
+              <div className="card-head">
+                <div>
+                  <h2>Is the school improving?</h2>
+                  <p className="muted small">Learners keeping up after lessons, whole school, by week</p>
+                </div>
+              </div>
+              <TrendChart
+                weeks={db.term.weeks}
+                currentWeek={wk}
+                series={[
+                  { name: AREA_NAMES.math, color: 'var(--series-1)', values: weeklyTrend(db, 'math') },
+                  { name: AREA_NAMES.eng, color: 'var(--series-2)', values: weeklyTrend(db, 'eng') },
+                ]}
+              />
+            </div>
+            <InterventionSummary db={db} />
+          </div>
+          <CoverageGrid db={db} wk={wk} />
+          <FlagList db={db} flags={flags} />
+        </div>
       </div>
     </>
+  );
+}
+
+function ClassCard({ db, s }: { db: Db; s: TeachingSummary }) {
+  const { classId, area, teacherId } = s.assignment;
+  const color = s.reasons.length ? 'var(--warn)' : 'var(--brand)';
+  return (
+    <a className="card classcard" href={`#/class/${classId}/${area}`}>
+      <div className="top">
+        <div>
+          <h3>
+            Grade {s.grade} {AREA_NAMES[area]}
+          </h3>
+          <div className="muted small">{teacherName(db, teacherId)}</div>
+        </div>
+        {s.reasons.length ? <WarnPill>Needs support</WarnPill> : <GoodPill>On track</GoodPill>}
+      </div>
+      <div className="big">
+        {pct(s.recentShare)}
+        <small>keeping up</small>
+      </div>
+      <Spark values={s.weekly.slice(0, currentWeek(db))} color={color} target={TARGET_SHARE} height={46} />
+      <div className="meta">
+        <span>
+          <b>
+            {s.coverageDone}/{s.coverageDue}
+          </b>
+          topics on time
+        </span>
+        <span>
+          <b>{pct(s.checkRate)}</b>
+          lessons checked
+        </span>
+      </div>
+      {s.reasons[0] && <div className="reason">{s.reasons[0]}</div>}
+    </a>
   );
 }
 
@@ -128,11 +329,11 @@ function TeachingHeatmap({ db, wk, summaries }: { db: Db; wk: number; summaries:
     <div className="card">
       <div className="card-head">
         <div>
-          <h2>How teaching is landing, class by class</h2>
-          <p className="muted small">Share of learners at ME or above in the checks run after each week's lessons.</p>
+          <h2>Week by week, class by class</h2>
+          <p className="muted small">Each cell is the share of learners who understood that week's lessons, from the check run straight after.</p>
         </div>
         <div className="legend">
-          <SeqLegend label="at ME+" />
+          <SeqLegend label="keeping up" />
           <span>
             <span className="sw" style={{ background: 'var(--lv-none)' }} />
             No check
@@ -181,7 +382,7 @@ function TeachingHeatmap({ db, wk, summaries }: { db: Db; wk: number; summaries:
                               </b>
                               {lessons.length ? `${lessons.length} lessons: ${subs}` : 'No lessons logged'}
                               <br />
-                              {Number.isNaN(v) ? 'No post-lesson check' : `${pct(v)} of learners at ME or above`}
+                              {Number.isNaN(v) ? 'No post-lesson check' : `${pct(v)} of learners keeping up (ME or EE)`}
                             </>,
                           )}
                         >
@@ -252,11 +453,11 @@ function CoverageGrid({ db, wk }: { db: Db; wk: number }) {
     <div className="card">
       <div className="card-head">
         <div>
-          <h2>Curriculum coverage against the scheme of work</h2>
-          <p className="muted small">One cell per sub-strand, in scheme order. The number is % ME+ on its latest post-lesson check.</p>
+          <h2>Are we on schedule for exams?</h2>
+          <p className="muted small">Every topic in this term's scheme of work, in order. The number is how many learners understood it.</p>
         </div>
         <div className="legend">
-          <SeqLegend label="at ME+" />
+          <SeqLegend label="keeping up" />
           <span>
             <span className="sw" style={{ background: 'var(--surface-2)', border: '1px solid var(--line)' }} />
             Taught, no check
@@ -291,7 +492,7 @@ function CoverageGrid({ db, wk }: { db: Db; wk: number }) {
                     const cls = c.status === 'taught' ? (c.checked ? '' : 'nocheck') : c.status;
                     const statusText =
                       c.status === 'taught'
-                        ? `Taught in ${c.lessons} lesson${c.lessons > 1 ? 's' : ''}` + (c.checked ? ` · ${pct(c.latestShare)} at ME+ on latest check` : ' · no check run')
+                        ? `Taught in ${c.lessons} lesson${c.lessons > 1 ? 's' : ''}` + (c.checked ? ` · ${pct(c.latestShare)} understood it` : ' · no check run')
                         : c.status === 'behind'
                           ? `▲ Planned for week ${c.sub.plannedWeek}, not yet taught`
                           : c.status === 'thisWeek'
@@ -348,9 +549,9 @@ function FlagList({ db, flags }: { db: Db; flags: LearnerFlag[] }) {
     <div className="card">
       <div className="card-head">
         <div>
-          <h2>Learners to intervene with</h2>
+          <h2>Children to catch now</h2>
           <p className="muted small">
-            At AE or BE on at least 2 of their class's last 3 post-lesson checks, with at least one BE. Tick learners and log an action.
+            They struggled in at least 2 of their last 3 lessons. Tick the ones to help and choose how: the teacher sees it on their phone.
           </p>
         </div>
         <LevelLegend />
@@ -474,11 +675,11 @@ function InterventionSummary({ db }: { db: Db }) {
     <div className="card">
       <div className="card-head">
         <div>
-          <h2>Interventions: did they work?</h2>
-          <p className="muted small">Gap flagged → action logged → follow-up check on the same sub-strand.</p>
+          <h2>Extra help: is it working?</h2>
+          <p className="muted small">Every child who got help, checked again on the same topic.</p>
         </div>
         <a className="small" href="#/interventions">
-          All interventions →
+          All extra help →
         </a>
       </div>
       <ul className="list">
@@ -497,7 +698,7 @@ function InterventionSummary({ db }: { db: Db }) {
                   <span className="num" style={{ fontWeight: 650 }}>
                     {o.improved}/{o.n} improved
                   </span>
-                  <div className="muted small">{o.meeting} now at ME+</div>
+                  <div className="muted small">{o.meeting} now keeping up</div>
                 </span>
               ) : (
                 <span className="pill neutral">Awaiting follow-up check</span>

@@ -11,8 +11,8 @@ export function Interventions() {
     <>
       <div className="page-head">
         <div>
-          <h1>Interventions</h1>
-          <p className="muted">Every action taken on a flagged gap, and what the follow-up check showed.</p>
+          <h1>Extra help</h1>
+          <p className="muted">Every child who got extra help, what was done, and whether it worked when they were checked again.</p>
         </div>
       </div>
       <div className="stack">

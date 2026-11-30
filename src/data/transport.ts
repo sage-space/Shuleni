@@ -33,6 +33,7 @@ export interface TransportSettings {
   dwellMin: number; // minutes per stop
   runsPerDay: number; // morning + afternoon
   schoolDaysPerTerm: number;
+  arriveMin: number; // morning arrival at school, minutes after midnight
 }
 
 export interface TransportData {
@@ -109,6 +110,7 @@ export function seedTransport(): TransportData {
       dwellMin: 1.5,
       runsPerDay: 2,
       schoolDaysPerTerm: 65,
+      arriveMin: 7 * 60 + 15,
     },
   };
 }

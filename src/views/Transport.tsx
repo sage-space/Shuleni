@@ -3,7 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { actions, useDb } from '../data/store';
 import type { Route, TransportData, TransportSettings } from '../data/transport';
-import { evaluate, solve, type PlanEval } from '../lib/routing';
+import { evaluate, solve, type PlanEval, type RouteEval } from '../lib/routing';
 import { GoodPill, WarnPill } from '../components/ui';
 
 // Categorical slots, fixed per vehicle (colour follows the vehicle, not the rank).
@@ -12,11 +12,11 @@ const colorFor = (t: TransportData, vehicleId: string) => SLOTS[t.vehicles.findI
 
 const kes = (n: number) => `KES ${Math.round(n).toLocaleString('en-KE')}`;
 const kesShort = (n: number) => (Math.abs(n) >= 1e6 ? `KES ${(n / 1e6).toFixed(2)}M` : `KES ${Math.round(n / 1000)}k`);
-const change = (from: number, to: number) => {
-  if (!from) return '';
-  const p = Math.round(((to - from) / from) * 100);
-  return p === 0 ? 'no change' : `${p > 0 ? '▲' : '▼'} ${Math.abs(p)}%`;
+const clock = (min: number) => {
+  const m = ((Math.round(min) % 1440) + 1440) % 1440;
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 };
+const pctChange = (from: number, to: number) => (from ? Math.round(((to - from) / from) * 100) : 0);
 
 export function Transport() {
   const db = useDb();
@@ -31,65 +31,106 @@ export function Transport() {
   const shown = view === 'current' ? current : optimised;
   const shownRoutes = view === 'current' ? t.currentRoutes : solved.routes;
   const alreadyOptimal = Math.abs(current.costPerDay - optimised.costPerDay) < 1 && !current.unassigned.length;
+  const days = t.settings.schoolDaysPerTerm;
+  const saving = (current.costPerDay - optimised.costPerDay) * days;
+  const riders = current.riders + current.unassigned.reduce((s, x) => s + x.riders, 0);
+  const broken = current.routes.filter((r) => r.overCapacity || r.overRideTime);
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Transport: lean routes</h1>
-          <p className="muted">
-            {t.stops.filter((s) => s.active).length} pickup points · {current.riders + current.unassigned.reduce((s, x) => s + x.riders, 0)} riders ·{' '}
-            {t.vehicles.filter((v) => v.active).length} vehicles available · same learners, same school times
-            {t.adoptedAt ? ` · routes last re-planned ${t.adoptedAt}` : ''}
-          </p>
-        </div>
-        <div className="row">
-          {!alreadyOptimal && !confirmAdopt && (
-            <button className="btn primary" onClick={() => setConfirmAdopt(true)}>
-              Adopt optimised routes
-            </button>
-          )}
-          {!alreadyOptimal && confirmAdopt && (
+      <section className="hero">
+        <div style={{ position: 'relative', zIndex: 1 }}>
+          <div className="eyebrow">
+            Transport · {riders} children · {t.stops.filter((s) => s.active).length} pickup points · {t.vehicles.filter((v) => v.active).length} vehicles
+          </div>
+          {alreadyOptimal ? (
             <>
-              <span className="small">Drivers and parents get the new pickup order.</span>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  actions.adoptRoutes(solved.routes);
-                  setConfirmAdopt(false);
-                }}
-              >
-                Yes, adopt
-              </button>
-              <button className="btn" onClick={() => setConfirmAdopt(false)}>
-                Cancel
-              </button>
+              <h1>
+                Your routes are lean. <em>Every shilling is working.</em>
+              </h1>
+              <p className="lead">
+                Re-plan when families move or join, or once a term. Shuleni will tell you the moment a change makes it worth it.
+                {t.adoptedAt ? ` Routes last re-planned ${t.adoptedAt}.` : ''}
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>
+                Same children. Same school bell. <em>{kesShort(saving)} less this term.</em>
+              </h1>
+              <p className="lead">
+                Your buses would drive {Math.round(current.kmPerDay - optimised.kmPerDay)} km less every day,{' '}
+                {current.vehiclesUsed - optimised.vehiclesUsed > 0 ? `${current.vehiclesUsed - optimised.vehiclesUsed} vehicle comes off the road, ` : ''}and no
+                child rides longer than {Math.round(optimised.maxRideMin)} minutes.
+              </p>
+              <div className="row" style={{ marginTop: 18 }}>
+                {!confirmAdopt ? (
+                  <button className="btn light" onClick={() => setConfirmAdopt(true)}>
+                    Adopt the new routes
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      className="btn light"
+                      onClick={() => {
+                        actions.adoptRoutes(solved.routes);
+                        setConfirmAdopt(false);
+                      }}
+                    >
+                      Yes, adopt from next week
+                    </button>
+                    <button className="btn" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,0.4)' }} onClick={() => setConfirmAdopt(false)}>
+                      Cancel
+                    </button>
+                    <span className="small" style={{ color: 'var(--band-ink-2)' }}>
+                      Drivers get new sheets; parents get their new pickup time.
+                    </span>
+                  </>
+                )}
+              </div>
             </>
           )}
         </div>
-      </div>
+        <Compare c={current} o={optimised} days={days} />
+      </section>
 
-      <Kpis current={current} optimised={optimised} t={t} />
+      {broken.length > 0 && !alreadyOptimal && (
+        <div className="card" style={{ borderColor: 'var(--warn)', marginBottom: 16 }}>
+          <div className="row" style={{ alignItems: 'flex-start' }}>
+            <span className="pill warn">▲ Safety</span>
+            <div className="grow">
+              <b>Today's routes break your own rules.</b>{' '}
+              {broken
+                .map((r) =>
+                  r.overRideTime
+                    ? `On ${r.vehicle.name.split(' (')[0]}, the first child rides ${Math.round(r.maxRideMin)} minutes (your limit is ${t.settings.maxRideMin}).`
+                    : `${r.vehicle.name.split(' (')[0]} carries ${r.riders} children in ${r.vehicle.capacity} seats.`,
+                )
+                .join(' ')}{' '}
+              The new plan fixes both.
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="stack">
-        <WasteCard current={current} optimised={optimised} t={t} alreadyOptimal={alreadyOptimal} />
         <div className="card">
           <div className="card-head">
             <div>
-              <h2>Routes</h2>
-              <p className="muted small">Lines join stops in pickup order. They show sequence, not the road path.</p>
+              <h2>{view === 'current' ? 'How the buses run today' : 'The new routes'}</h2>
+              <p className="muted small">Lines join stops in pickup order: the sequence, not the exact road. Times are the morning run.</p>
             </div>
             <div className="row">
               <div className="seg" role="group" aria-label="Plan">
                 <button aria-pressed={view === 'current'} onClick={() => setView('current')}>
-                  Current
+                  Today
                 </button>
                 <button aria-pressed={view === 'optimised'} onClick={() => setView('optimised')}>
-                  Optimised
+                  New routes
                 </button>
               </div>
-              <button className="btn" aria-pressed={adding} onClick={() => setAdding(!adding)} style={adding ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined}>
-                {adding ? 'Click the map to place it…' : '+ Add pickup point'}
+              <button className="btn" aria-pressed={adding} onClick={() => setAdding(!adding)} style={adding ? { borderColor: 'var(--brand)', color: 'var(--brand-text)' } : undefined}>
+                {adding ? 'Tap the map to place it…' : '+ New family'}
               </button>
             </div>
           </div>
@@ -102,12 +143,12 @@ export function Transport() {
           {view === 'current' && current.unassigned.length > 0 && (
             <div className="reason" style={{ marginBottom: 8 }}>
               <span aria-hidden>▲</span>
-              {current.unassigned.map((s) => s.name).join(', ')} {current.unassigned.length > 1 ? 'are' : 'is'} not on any current route. Re-optimise to place
+              {current.unassigned.map((s) => s.name).join(', ')} {current.unassigned.length > 1 ? 'are' : 'is'} not on any bus today. The new routes place
               {current.unassigned.length > 1 ? ' them' : ' it'}.
             </div>
           )}
           <div className="grid grid-2" style={{ alignItems: 'start' }}>
-            <div>
+            <div style={{ position: 'sticky', top: 12 }}>
               <RouteMap
                 t={t}
                 routes={shownRoutes}
@@ -131,103 +172,124 @@ export function Transport() {
   );
 }
 
-function Kpis({ current: c, optimised: o, t }: { current: PlanEval; optimised: PlanEval; t: TransportData }) {
-  const tile = (label: string, value: string, sub: string) => (
-    <div className="kpi">
-      <div className="label">{label}</div>
-      <div className="value">{value}</div>
-      <div className="sub">{sub}</div>
-    </div>
-  );
-  const days = t.settings.schoolDaysPerTerm;
+function Compare({ c, o, days }: { c: PlanEval; o: PlanEval; days: number }) {
+  const rows: { k: string; sub: string; a: number; b: number; fmt: (n: number) => string }[] = [
+    { k: 'Running cost', sub: 'per term, fuel + vehicles', a: c.costPerTerm, b: o.costPerTerm, fmt: kesShort },
+    { k: 'Fuel', sub: 'per term', a: c.fuelPerDay * days, b: o.fuelPerDay * days, fmt: kesShort },
+    { k: 'Distance', sub: 'per day', a: c.kmPerDay, b: o.kmPerDay, fmt: (n) => `${Math.round(n)} km` },
+    { k: 'Vehicles', sub: 'on the road', a: c.vehiclesUsed, b: o.vehiclesUsed, fmt: (n) => `${n}` },
+    { k: 'Longest ride', sub: 'first child on', a: c.maxRideMin, b: o.maxRideMin, fmt: (n) => `${Math.round(n)} min` },
+  ];
   return (
-    <div className="kpis">
-      {tile('Running cost per term', kesShort(o.costPerTerm), `from ${kesShort(c.costPerTerm)} · ${change(c.costPerTerm, o.costPerTerm)}`)}
-      {tile('Fuel per term', kesShort(o.fuelPerDay * days), `${Math.round(o.litresPerDay * days).toLocaleString()} L · from ${kesShort(c.fuelPerDay * days)} · ${change(c.fuelPerDay, o.fuelPerDay)}`)}
-      {tile('Km driven per day', `${Math.round(o.kmPerDay)} km`, `from ${Math.round(c.kmPerDay)} km · ${change(c.kmPerDay, o.kmPerDay)}`)}
-      {tile('Vehicles on the road', `${o.vehiclesUsed}`, `from ${c.vehiclesUsed} · seats filled ${Math.round((o.riders / Math.max(1, o.seats)) * 100)}% (was ${Math.round((c.riders / Math.max(1, c.seats)) * 100)}%)`)}
-      {tile('Longest ride', `${Math.round(o.maxRideMin)} min`, `from ${Math.round(c.maxRideMin)} min · limit ${t.settings.maxRideMin} · average ${Math.round(o.avgRideMin)} min`)}
+    <div className="cmp" style={{ position: 'relative', zIndex: 1 }}>
+      {rows.map((r) => {
+        const max = Math.max(r.a, r.b) || 1;
+        const d = pctChange(r.a, r.b);
+        return (
+          <div key={r.k} style={{ display: 'contents' }}>
+            <div className="k">
+              {r.k}
+              <small>{r.sub}</small>
+            </div>
+            <div className="bars" title={`Today ${r.fmt(r.a)} → new ${r.fmt(r.b)}`}>
+              <i style={{ width: `${(r.a / max) * 100}%`, background: 'rgba(255,255,255,0.28)' }} />
+              <i style={{ width: `${(r.b / max) * 100}%`, background: '#ffd27a' }} />
+            </div>
+            <div className="delta">
+              {r.fmt(r.b)}
+              <div className="small" style={{ fontWeight: 600, color: 'var(--band-ink-2)' }}>
+                {d === 0 ? 'same' : `${d > 0 ? '▲' : '▼'} ${Math.abs(d)}%`}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      <div className="legend" style={{ gridColumn: '1 / -1', color: 'var(--band-ink-2)' }}>
+        <span>
+          <span className="sw" style={{ background: 'rgba(255,255,255,0.28)' }} />
+          Today
+        </span>
+        <span>
+          <span className="sw" style={{ background: '#ffd27a' }} />
+          New routes
+        </span>
+      </div>
     </div>
   );
 }
 
-function WasteCard({ current: c, optimised: o, t, alreadyOptimal }: { current: PlanEval; optimised: PlanEval; t: TransportData; alreadyOptimal: boolean }) {
-  const days = t.settings.schoolDaysPerTerm;
-  const rows: [string, string, string][] = [
-    ['Extra distance', `${Math.round(c.kmPerDay - o.kmPerDay)} km a day`, `${Math.round((c.kmPerDay - o.kmPerDay) * days).toLocaleString()} km a term not driven`],
-    ['Fuel', kes((c.fuelPerDay - o.fuelPerDay) * days) + ' a term', `${Math.round((c.litresPerDay - o.litresPerDay) * days).toLocaleString()} litres saved`],
-    ['Idle vehicles and seats', `${c.vehiclesUsed - o.vehiclesUsed} vehicle${c.vehiclesUsed - o.vehiclesUsed === 1 ? '' : 's'} freed`, `empty seats ${c.seats - c.riders} → ${o.seats - o.riders} · ${kes((c.fixedPerDay - o.fixedPerDay) * days)} a term in driver, minder and upkeep`],
-    ['Waiting (time on the bus)', `longest ride ${Math.round(c.maxRideMin)} → ${Math.round(o.maxRideMin)} min`, `average ${Math.round(c.avgRideMin)} → ${Math.round(o.avgRideMin)} min`],
-  ];
-  const over = c.routes.filter((r) => r.overCapacity || r.overRideTime);
+function RouteCard({ t, r }: { t: TransportData; r: RouteEval }) {
+  const [open, setOpen] = useState(false);
+  const { arriveMin, speedKmh, dwellMin } = t.settings;
+  const loopMin = (r.km / speedKmh) * 60 + dwellMin * (r.stops.length - 1);
+  const fill = Math.min(1, r.riders / r.vehicle.capacity);
+  const color = colorFor(t, r.vehicle.id);
   return (
-    <div className="card">
-      <div className="card-head">
-        <div>
-          <h2>Waste removed by the optimised plan</h2>
-          <p className="muted small">
-            Same riders, same pickup points. Re-plan when enrolment or pickup points change, or once a term, rather than daily.
-          </p>
-        </div>
-        {alreadyOptimal ? <GoodPill>Current routes are the optimised plan</GoodPill> : <WarnPill>{kes((c.costPerDay - o.costPerDay) * days)} a term on the table</WarnPill>}
-      </div>
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12 }}>
-        {rows.map(([k, v, s]) => (
-          <div key={k} style={{ borderLeft: '3px solid var(--line)', paddingLeft: 10 }}>
-            <div className="muted small">{k}</div>
-            <div style={{ fontWeight: 650 }}>{v}</div>
-            <div className="muted small">{s}</div>
+    <li style={{ alignItems: 'flex-start', display: 'block' }}>
+      <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+        <span style={{ width: 12, height: 12, borderRadius: 4, background: color, marginTop: 5, flexShrink: 0 }} />
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="row" style={{ gap: 6 }}>
+            <b>{r.vehicle.name}</b>
+            {r.overCapacity && <WarnPill>over capacity</WarnPill>}
+            {r.overRideTime && <WarnPill>ride too long</WarnPill>}
           </div>
-        ))}
-      </div>
-      {over.length > 0 && (
-        <div style={{ marginTop: 12 }}>
-          {over.map((r) => (
-            <div key={r.vehicle.id} className="reason">
-              <span aria-hidden>▲</span>
-              Current {r.vehicle.name}:{r.overCapacity ? ` ${r.riders} riders for ${r.vehicle.capacity} seats.` : ''}
-              {r.overRideTime ? ` first child rides ${Math.round(r.maxRideMin)} min (limit ${t.settings.maxRideMin}).` : ''}
+          <div className="small" style={{ margin: '2px 0 6px' }}>
+            Leaves school <b className="num">{clock(arriveMin - loopMin)}</b> · first child on at <b className="num">{clock(arriveMin - r.maxRideMin)}</b> · back{' '}
+            <b className="num">{clock(arriveMin)}</b>
+          </div>
+          <div className="row" style={{ gap: 10 }}>
+            <div className="bar" style={{ width: 120 }} aria-hidden>
+              <i style={{ width: `${fill * 100}%`, background: color }} />
             </div>
-          ))}
+            <span className="muted small num">
+              {r.riders}/{r.vehicle.capacity} seats · {r.km.toFixed(1)} km · {kes(r.fuelPerDay)} fuel/day
+            </span>
+          </div>
+          {open ? (
+            <div className="sheet">
+              {r.stops.map((s, i) => (
+                <div key={s.id} style={{ display: 'contents' }}>
+                  <span className="t">{clock(arriveMin - r.rides[i])}</span>
+                  <span className="s">
+                    {s.name} · {s.riders} children
+                  </span>
+                </div>
+              ))}
+              <span className="t">{clock(arriveMin)}</span>
+              <span className="s">
+                <b style={{ color: 'var(--ink)' }}>School</b>
+              </span>
+            </div>
+          ) : (
+            <div className="small muted" style={{ marginTop: 6 }}>
+              {r.stops.map((s) => s.name).join(' → ')} → School
+            </div>
+          )}
+          <button className="linkbtn small" style={{ color: 'var(--brand-text)', marginTop: 6, fontWeight: 650 }} onClick={() => setOpen(!open)}>
+            {open ? 'Hide driver sheet' : 'Driver sheet with pickup times'}
+          </button>
         </div>
-      )}
-    </div>
+      </div>
+    </li>
   );
 }
 
 function RouteList({ t, plan }: { t: TransportData; plan: PlanEval }) {
   return (
     <ul className="list">
-      {plan.routes.map((r) => {
-        const fill = Math.min(1, r.riders / r.vehicle.capacity);
-        return (
-          <li key={r.vehicle.id} style={{ alignItems: 'flex-start' }}>
-            <span style={{ width: 12, height: 12, borderRadius: 3, background: colorFor(t, r.vehicle.id), marginTop: 4, flexShrink: 0 }} />
-            <span className="grow">
-              <div className="row" style={{ gap: 6 }}>
-                <b>{r.vehicle.name}</b>
-                {r.overCapacity && <WarnPill>over capacity</WarnPill>}
-                {r.overRideTime && <WarnPill>ride too long</WarnPill>}
-              </div>
-              <div className="muted small num">
-                {r.riders}/{r.vehicle.capacity} seats · {r.km.toFixed(1)} km loop · first pickup rides {Math.round(r.maxRideMin)} min · {kes(r.fuelPerDay)} fuel a day
-              </div>
-              <div className="bar" style={{ margin: '4px 0', maxWidth: 220 }} aria-hidden>
-                <i style={{ width: `${fill * 100}%`, background: colorFor(t, r.vehicle.id) }} />
-              </div>
-              <div className="small">{r.stops.map((s) => s.name).join(' → ')} → School</div>
-            </span>
-          </li>
-        );
-      })}
+      {plan.routes.map((r) => (
+        <RouteCard key={r.vehicle.id} t={t} r={r} />
+      ))}
       {t.vehicles
         .filter((v) => !plan.routes.some((r) => r.vehicle.id === v.id))
         .map((v) => (
           <li key={v.id}>
-            <span style={{ width: 12, height: 12, borderRadius: 3, border: '1px dashed var(--axis)', flexShrink: 0 }} />
-            <span className="grow muted small">
-              <b>{v.name}</b>: not needed on this plan{v.active ? ' (spare, or sell or hire it out)' : ' (marked unavailable)'}
+            <span style={{ width: 12, height: 12, borderRadius: 4, border: '1px dashed var(--axis)', flexShrink: 0 }} />
+            <span className="grow small">
+              <b>{v.name}</b> <span className="muted">stays home: {v.active ? 'keep as a spare, or hire it out' : 'marked unavailable'}</span>
             </span>
+            {v.active && <GoodPill>{kes(t.settings.vehicleDayCost * t.settings.schoolDaysPerTerm)} a term</GoodPill>}
           </li>
         ))}
     </ul>
@@ -351,8 +413,8 @@ function StopsEditor({ t }: { t: TransportData }) {
     <div className="card">
       <div className="card-head">
         <div>
-          <h2>Pickup points</h2>
-          <p className="muted small">Change riders or switch a point off (for example, a family moved) and the optimised plan updates.</p>
+          <h2>Families and pickup points</h2>
+          <p className="muted small">A family moved or joined? Change it here and the new routes update instantly.</p>
         </div>
         <button className="btn" onClick={() => setOpen(!open)}>
           {open ? 'Hide' : `Edit ${stops.length} points`}
@@ -416,8 +478,8 @@ function SettingsCard({ t }: { t: TransportData }) {
     <div className="card">
       <div className="card-head">
         <div>
-          <h2>Assumptions</h2>
-          <p className="muted small">Sample values: replace them with the school's own figures.</p>
+          <h2>Your numbers</h2>
+          <p className="muted small">Sample values. Put in your own and every figure on this page follows.</p>
         </div>
       </div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0 12px' }}>
@@ -427,6 +489,18 @@ function SettingsCard({ t }: { t: TransportData }) {
         {num('speedKmh', 'Average speed (km/h)')}
         {num('roadFactor', 'Road km per straight-line km', 0.05)}
         {num('schoolDaysPerTerm', 'School days per term')}
+        <div className="field" style={{ marginBottom: 10 }}>
+          <label htmlFor="arrive">Buses arrive at school</label>
+          <input
+            id="arrive"
+            type="time"
+            value={`${String(Math.floor(t.settings.arriveMin / 60)).padStart(2, '0')}:${String(t.settings.arriveMin % 60).padStart(2, '0')}`}
+            onChange={(e) => {
+              const [h, m] = e.target.value.split(':').map(Number);
+              if (!Number.isNaN(h) && !Number.isNaN(m)) actions.updateSettings({ arriveMin: h * 60 + m });
+            }}
+          />
+        </div>
       </div>
       <div className="group-title" style={{ marginTop: 6 }}>
         Fleet

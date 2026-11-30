@@ -116,9 +116,9 @@ export function teachingSummaries(db: Db): TeachingSummary[] {
     const recentShare = share(recentLv);
     const checkRate = ls.length ? withCheck.length / ls.length : NaN;
     const reasons: string[] = [];
-    if (recentShare < SUPPORT_SHARE) reasons.push(`Post-lesson results at ${pct(recentShare)} ME+ over the last 3 weeks`);
-    if (due.length && done.length / due.length < 0.8) reasons.push(`${due.length - done.length} sub-strands behind the scheme of work`);
-    if (checkRate < 0.7) reasons.push(`Checks run after ${pct(checkRate)} of lessons, so the picture is incomplete`);
+    if (recentShare < SUPPORT_SHARE) reasons.push(`Only ${pct(recentShare)} keeping up over the last 3 weeks`);
+    if (due.length && done.length / due.length < 0.8) reasons.push(`${due.length - done.length} topics behind the scheme of work`);
+    if (checkRate < 0.7) reasons.push(`Only ${pct(checkRate)} of lessons checked, so the picture is incomplete`);
     return {
       assignment: a,
       grade,
