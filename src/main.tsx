@@ -7,16 +7,18 @@ import { ClassView } from './views/ClassView';
 import { Interventions } from './views/Interventions';
 import { FollowUp, LogLesson, RunCheck, TeacherHome, TeacherPicker } from './views/Teacher';
 import { About } from './views/About';
+import { Transport } from './views/Transport';
 import type { LearningAreaKey } from './data/types';
 
 function App() {
   const r = useRoute();
-  const section = r[0] === 'teacher' ? 'teacher' : r[0] === 'interventions' ? 'interventions' : r[0] === 'about' ? 'about' : 'owner';
+  const section = r[0] === 'teacher' ? 'teacher' : r[0] === 'interventions' ? 'interventions' : r[0] === 'about' ? 'about' : r[0] === 'transport' ? 'transport' : 'owner';
 
   let page;
   if (r[0] === 'class') page = <ClassView classId={r[1]} area={r[2] as LearningAreaKey} />;
   else if (r[0] === 'interventions') page = <Interventions />;
   else if (r[0] === 'about') page = <About />;
+  else if (r[0] === 'transport') page = <Transport />;
   else if (r[0] === 'teacher' && !r[1]) page = <TeacherPicker />;
   else if (r[0] === 'teacher' && r[2] === 'log') page = <LogLesson teacherId={r[1]} classId={r[3]} area={r[4] as LearningAreaKey} />;
   else if (r[0] === 'teacher' && r[2] === 'check') page = <RunCheck key={r[3]} teacherId={r[1]} lessonId={r[3]} />;
@@ -41,6 +43,7 @@ function App() {
             {link('#/', 'Owner view', 'owner')}
             {link('#/teacher', 'Teacher app', 'teacher')}
             {link('#/interventions', 'Interventions', 'interventions')}
+            {link('#/transport', 'Transport', 'transport')}
             {link('#/about', 'About', 'about')}
           </nav>
         </div>

@@ -24,6 +24,11 @@ export function About() {
           their class's last 3 checks, with at least one BE. These thresholds are settings to agree with the school.
         </p>
         <p style={{ margin: 0 }}>
+          <b>Transport:</b> pickup points are neighbourhood centres in Nairobi, not real addresses. Distances are straight-line × 1.4 for road
+          detours, so they are good for comparing plans, not for navigation. Fuel use, diesel price and vehicle day costs are sample values
+          you can edit on the Transport page.
+        </p>
+        <p style={{ margin: 0 }}>
           <b>Vendor-neutral:</b> results from any assessment tool can feed the same model, as long as they are tagged to a sub-strand and
           converted to a rubric level.
         </p>

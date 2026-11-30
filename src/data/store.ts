@@ -3,6 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { DB_VERSION, isoDate, seedDb } from './seed';
+import type { Route, Stop, TransportData, TransportSettings, Vehicle } from './transport';
 import type { ActionType, Check, Db, Intervention, LearningAreaKey, Lesson, RubricLevel } from './types';
 import { weekOf } from '../lib/metrics';
 
@@ -80,6 +81,26 @@ export const actions = {
     const iv: Intervention = { id: uid('int'), createdAt: today, week: weekOf(db.term.startDate, today), ...input };
     commit({ ...db, userEdited: true, interventions: [...db.interventions, iv] });
     return iv;
+  },
+
+  // ---------- Transport ----------
+  setTransport(fn: (t: TransportData) => TransportData) {
+    commit({ ...db, userEdited: true, transport: fn(db.transport) });
+  },
+  updateStop(id: string, patch: Partial<Stop>) {
+    actions.setTransport((t) => ({ ...t, stops: t.stops.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+  },
+  addStop(stop: Omit<Stop, 'id' | 'active'>) {
+    actions.setTransport((t) => ({ ...t, stops: [...t.stops, { ...stop, id: uid('stp'), active: true }] }));
+  },
+  updateVehicle(id: string, patch: Partial<Vehicle>) {
+    actions.setTransport((t) => ({ ...t, vehicles: t.vehicles.map((v) => (v.id === id ? { ...v, ...patch } : v)) }));
+  },
+  updateSettings(patch: Partial<TransportSettings>) {
+    actions.setTransport((t) => ({ ...t, settings: { ...t.settings, ...patch } }));
+  },
+  adoptRoutes(routes: Route[]) {
+    actions.setTransport((t) => ({ ...t, currentRoutes: routes, adoptedAt: isoDate(new Date()) }));
   },
 
   recordFollowUp(id: string, followUp: Record<string, RubricLevel>) {

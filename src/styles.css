@@ -113,7 +113,7 @@ h3 { font-size: 15px; }
 
 /* ---------- Shell ---------- */
 .topbar {
-  position: sticky; top: 0; z-index: 20;
+  position: sticky; top: 0; z-index: 1000;
   background: var(--brand); color: var(--brand-ink);
 }
 .topbar-inner {

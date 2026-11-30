@@ -1,3 +1,5 @@
+import type { TransportData } from './transport';
+
 // Vendor-neutral data model. School → class → teacher → learner, so a
 // multi-school roll-up needs no schema change. Results from any source
 // (this app, a vendor API, a spreadsheet import) normalise to RubricLevel.
@@ -129,4 +131,5 @@ export interface Db {
   lessons: Lesson[];
   checks: Check[];
   interventions: Intervention[];
+  transport: TransportData;
 }

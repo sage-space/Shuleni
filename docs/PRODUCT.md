@@ -29,6 +29,12 @@ Use connectors, not lock-in: results from other assessment tools should be able 
 
 One school, Grades 4–6, 6 teachers, 120 learners, Mathematics and English, ~8 weeks of sample data. It covers the teacher flow, owner dashboard, class drill-down and the intervention loop.
 
+## Transport module
+
+Goal: lean transport. Remove extra distance, fuel, idle vehicles and seats, and time children spend on the bus, within the ride-time limit and seat counts. The prototype compares the current routes with an optimised plan and puts a number on the waste.
+
+Next questions for the owner: actual pickup points and riders per point, fleet and fuel use, driver and minder costs, the longest ride parents accept, whether routes differ morning and afternoon, and whether transport is billed per route (fee recovery).
+
 ## Not built yet (on purpose)
 
 Payments, fees, timetabling, content authoring and AI grading.

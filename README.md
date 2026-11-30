@@ -1,6 +1,9 @@
 # Shuleni
 
-A lean approach to school systems. **Shuleni** is a teaching and learning visibility layer for Kenya's CBC: it shows a school owner where each learner is, how teaching is landing in each class, and where to act, within days of a lesson rather than at exam time.
+A lean approach to school systems. **Shuleni** removes waste from two places in a school:
+
+- **Teaching:** a visibility layer for Kenya's CBC that shows the owner where each learner is, how teaching is landing in each class, and where to act, within days of a lesson rather than at exam time.
+- **Transport:** route optimisation so the same children get to school on fewer kilometres, less fuel and fewer vehicles, with shorter rides.
 
 > **Status:** clickable prototype with **sample data** (fictional school, teachers and learners). Nothing is sent to a server.
 
@@ -19,6 +22,7 @@ A lean approach to school systems. **Shuleni** is a teaching and learning visibi
 | `#/class/<classId>/<area>` | Owner | Learner × sub-strand matrix: "where each learner is" |
 | `#/teacher` | Teacher (phone) | Log a lesson → post-lesson check → who needs support; follow-up checks |
 | `#/interventions` | Owner | Every action with before/after levels |
+| `#/transport` | Owner / transport manager | Current vs optimised routes on a map, waste removed (km, fuel, vehicles, ride time), editable pickup points, fleet and assumptions |
 | `#/about` | Anyone | Rules and thresholds, reset sample data |
 
 ## Run it
@@ -38,6 +42,15 @@ Pushing to `main` deploys to GitHub Pages via `.github/workflows/pages.yml`, onc
 - **Store is the only persistence seam** (`src/data/store.ts`). To move to a backend, replace that module with API calls; the views and metrics stay as they are.
 - **Analytics are pure functions** (`src/lib/metrics.ts`), so the same code can run server-side or over imported data.
 - **Support, not surveillance.** Classes are labelled by class and learning area first and teacher second, and the flags say "support suggested" along with the reason.
+
+## Transport: lean routes
+
+The same riders reach the same school on fewer kilometres, less fuel, fewer vehicles and shorter rides.
+
+- **Solver** (`src/lib/routing.ts`): Clarke–Wright savings, aware of capacity, a mixed fleet and the ride-time limit → 2-opt → moving stops between routes → retiring a vehicle when the extra fuel costs less than running it for a day. It runs in the browser in about 15 ms for 28 stops.
+- **Distances** are straight-line × a road factor (1.4). That's fine for comparing plans but not for turn-by-turn driving. Next step: road distances from OSRM (free, self-hosted) or a paid matrix API, and OR-Tools for larger fleets, behind the same `solve()` signature.
+- **Cadence:** re-plan when enrolment or pickup points change, or once a term. Daily re-planning isn't needed for fixed school runs.
+- Sample result: −24% km, −17% fuel, 1 of 6 vehicles freed, longest ride 91 → 73 min, about KES 344k a term.
 
 ## Rules (settings to agree with the school)
 

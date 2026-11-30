@@ -15,8 +15,9 @@ import type {
   SchoolClass,
   Teacher,
 } from './types';
+import { seedTransport } from './transport';
 
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 export const CURRENT_WEEK_AT_SEED = 8;
 export const TERM_WEEKS = 10;
 
@@ -264,5 +265,6 @@ export function seedDb(now = new Date()): Db {
     lessons,
     checks,
     interventions,
+    transport: seedTransport(),
   };
 }
