@@ -3,7 +3,12 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
 const assets = readdirSync('dist/assets');
-const css = assets.filter((f) => f.endsWith('.css')).map((f) => readFileSync(`dist/assets/${f}`, 'utf8')).join('\n');
+const css = assets
+  .filter((f) => f.endsWith('.css'))
+  .map((f) => readFileSync(`dist/assets/${f}`, 'utf8'))
+  .join('\n')
+  // Inline fonts as data: URIs (the single page can't load sibling files).
+  .replace(/url\(\.\/([^)]+\.woff2)\)/g, (_, name) => `url(data:font/woff2;base64,${readFileSync(`dist/assets/${name}`).toString('base64')})`);
 const js = assets
   .filter((f) => f.endsWith('.js'))
   .map((f) => readFileSync(`dist/assets/${f}`, 'utf8'))
