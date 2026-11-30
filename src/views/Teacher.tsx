@@ -128,7 +128,7 @@ export function TeacherHome({ teacherId }: { teacherId: string }) {
                         {!Number.isNaN(prevShare) && (
                           <>
                             {' '}
-                            · {lastShare >= prevShare ? '▲ up' : '▼ down'} from {pct(prevShare)} last lesson
+                            · {pct(lastShare) === pct(prevShare) ? 'same as last lesson' : `${lastShare > prevShare ? '▲ up' : '▼ down'} from ${pct(prevShare)} last lesson`}
                           </>
                         )}
                       </div>
