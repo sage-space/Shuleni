@@ -237,12 +237,12 @@ export function Dashboard() {
       <div className="section">
         <div className="section-head">
           <div>
-            <h2>Your classes</h2>
-            <p>Share of learners keeping up after each week's lessons. Dashed line: your {pct(TARGET_SHARE)} standard.</p>
+            <h2>Your teachers, strongest first</h2>
+            <p>Who is moving learners most this term: share keeping up after lessons, topics on time, lessons checked. Dashed line: your {pct(TARGET_SHARE)} standard.</p>
           </div>
         </div>
         <div className="grid grid-3">
-          {summaries.map((s) => (
+          {[...summaries].sort((a, b) => b.recentShare - a.recentShare).map((s) => (
             <ClassCard key={s.assignment.classId + s.assignment.area} db={db} s={s} />
           ))}
         </div>

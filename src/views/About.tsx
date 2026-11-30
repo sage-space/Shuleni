@@ -13,13 +13,13 @@ export function About() {
           server: entries are saved only in this browser.
         </p>
         <p style={{ margin: 0 }}>
-          <b>The loop it demonstrates:</b> a teacher logs a lesson against a CBC sub-strand → runs a 3–5 item post-lesson check (or taps rubric
+          <b>The loop it demonstrates:</b> a teacher logs a lesson against a CBE sub-strand → runs a 3–5 item post-lesson check (or taps rubric
           levels) → the owner sees coverage and results by class and teacher → learners with repeated gaps are flagged → an action is logged → a
           follow-up check shows whether it worked.
         </p>
         <p style={{ margin: 0 }}>
           <b>Curriculum:</b> strands and sub-strands follow the shape of the KICD Upper Primary designs, with a sample 10-week scheme of work. They
-          are a draft to verify against the designs and schemes the pilot school uses. Levels use the 4-point CBC rubric: EE, ME, AE, BE.
+          are a draft to verify against the designs and schemes the pilot school uses. Levels use the 4-point CBE rubric: EE, ME, AE, BE.
         </p>
         <p style={{ margin: 0 }}>
           <b>Rules used:</b> "on track" means at least 65% of learners at ME or above. Support is suggested when a class has been below 55% for

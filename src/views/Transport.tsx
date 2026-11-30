@@ -163,6 +163,18 @@ export function Transport() {
             <RouteList t={t} plan={shown} />
           </div>
         </div>
+        <div className="card" style={{ background: 'var(--brand-soft)', borderColor: 'transparent' }}>
+          <div className="row" style={{ alignItems: 'flex-start' }}>
+            <span className="pill brand">Next</span>
+            <div className="grow">
+              <h2 style={{ marginBottom: 4 }}>Share routes with neighbouring schools</h2>
+              <p className="muted">
+                Every morning, buses from several schools drive the same estates with one or two children each. Pooling those runs with
+                nearby schools takes more vehicles off the road, cuts everyone's fuel bill, and eases the school-run traffic.
+              </p>
+            </div>
+          </div>
+        </div>
         <div className="grid grid-2" style={{ alignItems: 'start' }}>
           <StopsEditor t={t} />
           <SettingsCard t={t} />

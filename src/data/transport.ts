@@ -1,4 +1,4 @@
-// SAMPLE transport data: one school in Nairobi, 28 pickup points, 6 vehicles,
+// SAMPLE transport data: one school in Buruburu (Eastlands, Nairobi), 26 pickup points, 6 vehicles,
 // and the "as-is" routes that grew up over time. Locations are neighbourhood
 // centres, not real addresses.
 
@@ -46,51 +46,49 @@ export interface TransportData {
 }
 
 const S: [string, number, number, number][] = [
-  ['Kilimani', -1.29, 36.785, 6],
-  ['Yaya', -1.293, 36.788, 4],
-  ['Hurlingham', -1.296, 36.798, 5],
-  ['Upper Hill', -1.299, 36.811, 4],
-  ['Lavington', -1.278, 36.769, 9],
-  ['Valley Arcade', -1.283, 36.765, 6],
-  ['James Gichuru', -1.27, 36.765, 5],
-  ['Westlands', -1.265, 36.805, 7],
-  ['Parklands', -1.26, 36.815, 6],
-  ['Spring Valley', -1.248, 36.79, 5],
-  ['Loresho', -1.25, 36.76, 6],
-  ['Kangemi', -1.265, 36.745, 7],
-  ['Mountain View', -1.258, 36.73, 5],
-  ['Kawangware', -1.285, 36.748, 8],
-  ['Riruta', -1.295, 36.735, 6],
-  ['Dagoretti Corner', -1.302, 36.755, 5],
-  ['Jamhuri', -1.306, 36.77, 4],
-  ['Adams Arcade', -1.3, 36.78, 5],
-  ["Lang'ata", -1.33, 36.77, 6],
-  ['Karen', -1.32, 36.71, 7],
-  ['Karen Hardy', -1.345, 36.73, 4],
-  ['South C', -1.32, 36.825, 7],
-  ['Nairobi West', -1.308, 36.818, 5],
-  ['Madaraka', -1.305, 36.825, 4],
-  ['Runda', -1.218, 36.81, 5],
-  ['Gigiri', -1.233, 36.805, 4],
-  ['Kitisuru', -1.235, 36.77, 5],
-  ['Muthaiga', -1.248, 36.83, 4],
+  ['Buruburu Phase 1', -1.2835, 36.8735, 7],
+  ['Harambee Estate', -1.2935, 36.8695, 5],
+  ['Jogoo Road', -1.2955, 36.8615, 4],
+  ['Eastleigh', -1.2745, 36.8515, 5],
+  ['Kariobangi South', -1.2665, 36.8835, 6],
+  ['Dandora', -1.2515, 36.9005, 4],
+  ['Umoja I', -1.2835, 36.8985, 8],
+  ['Umoja II', -1.2795, 36.9065, 7],
+  ['Innercore', -1.2765, 36.9105, 5],
+  ['Komarock', -1.2685, 36.9155, 6],
+  ['Kayole', -1.2755, 36.9255, 6],
+  ['Saika', -1.2705, 36.9355, 4],
+  ['Donholm', -1.2965, 36.8925, 8],
+  ['Greenspan', -1.2925, 36.9005, 5],
+  ['Savannah', -1.2995, 36.9055, 5],
+  ['Pipeline', -1.3105, 36.8885, 7],
+  ['Fedha', -1.3125, 36.8975, 6],
+  ['Tassia', -1.3165, 36.9085, 5],
+  ['Nyayo Embakasi', -1.3155, 36.9185, 5],
+  ['Embakasi Village', -1.3225, 36.9005, 4],
+  ['Imara Daima', -1.3245, 36.8715, 6],
+  ['South B', -1.3085, 36.8375, 6],
+  ['South C', -1.3205, 36.8255, 5],
+  ['Utawala', -1.2905, 36.9655, 7],
+  ['Ruai', -1.2715, 36.9905, 4],
+  ['Syokimau', -1.3605, 36.9305, 4],
 ];
 
 const id = (name: string) => 'stp-' + name.toLowerCase().replace(/[^a-z]+/g, '-');
 
 // As-is routes: each grew one family at a time, so they overlap and zigzag.
 const AS_IS: [string, string[]][] = [
-  ['veh-1', ['Kitisuru', 'Runda', 'Gigiri', 'Muthaiga', 'Parklands', 'Spring Valley', 'Westlands', 'Yaya']],
-  ['veh-2', ['Kangemi', 'Loresho', 'James Gichuru', 'Lavington', 'Valley Arcade']],
-  ['veh-3', ['Karen Hardy', 'Karen', "Lang'ata", 'Riruta', 'Dagoretti Corner']],
-  ['veh-4', ['South C', 'Madaraka', 'Nairobi West', 'Upper Hill', 'Hurlingham', 'Kilimani']],
-  ['veh-5', ['Kawangware', 'Adams Arcade']],
-  ['veh-6', ['Jamhuri', 'Mountain View']],
+  ['veh-1', ['Utawala', 'Ruai', 'Saika', 'Komarock', 'Dandora', 'Innercore', 'Umoja II']],
+  ['veh-2', ['Syokimau', 'Imara Daima', 'Embakasi Village', 'Nyayo Embakasi', 'Tassia', 'Fedha']],
+  ['veh-3', ['South C', 'South B', 'Jogoo Road', 'Eastleigh', 'Kariobangi South']],
+  ['veh-4', ['Savannah', 'Pipeline', 'Umoja I', 'Greenspan', 'Donholm']],
+  ['veh-5', ['Kayole', 'Buruburu Phase 1']],
+  ['veh-6', ['Harambee Estate']],
 ];
 
 export function seedTransport(): TransportData {
   return {
-    school: { name: 'Sample Academy', lat: -1.278, lng: 36.784 },
+    school: { name: 'Sample Academy', lat: -1.2869, lng: 36.879 },
     stops: S.map(([name, lat, lng, riders]) => ({ id: id(name), name, lat, lng, riders, active: true })),
     vehicles: [
       { id: 'veh-1', name: 'Bus 1 (51-seater)', capacity: 51, kmPerLitre: 3.6, active: true },
